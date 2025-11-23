@@ -48,6 +48,7 @@ const UploadDropzone = ({ onFile, disabled }: { onFile: (file: File) => void, di
 
 export const AddPlant = () => {
     const [image, setImage] = useState<string | null>(null);
+    const activeImageRef = useRef<string | null>(null);
     const [status, setStatus] = useState<Status>('idle');
     const [result, setResult] = useState<PlantIdentificationResult | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -70,6 +71,7 @@ export const AddPlant = () => {
             const resizedFile = await resizeImage(file, 1024, 1024);
             const base64 = await fileToBase64(resizedFile);
             setImage(base64);
+            activeImageRef.current = base64;
             handleIdentify(base64);
         } catch (err) {
             console.error("Error processing file:", err);
@@ -84,10 +86,21 @@ export const AddPlant = () => {
         setError(null);
         try {
             const data = await geminiService.identifyPlant(base64Image);
+            
+            // Check if user has cancelled (current image doesn't match the one requested)
+            if (activeImageRef.current !== base64Image) {
+                return;
+            }
+
             setResult(data);
             setNickname(data.commonName);
             setStatus('identified');
         } catch (err) {
+            // Check if user has cancelled
+            if (activeImageRef.current !== base64Image) {
+                return;
+            }
+
             const message = err instanceof Error ? err.message : 'An unexpected error occurred during plant identification.';
             setError(message);
             setStatus('error');
@@ -117,6 +130,7 @@ export const AddPlant = () => {
 
     const handleReset = () => {
         setImage(null);
+        activeImageRef.current = null;
         setStatus('idle');
         setResult(null);
         setError(null);
@@ -140,8 +154,13 @@ export const AddPlant = () => {
                          <div className="grid md:grid-cols-2 gap-6 items-start">
                              <div className="space-y-4">
                                 <img src={image} alt="Plant preview" className="rounded-lg w-full object-cover aspect-square" />
-                                <Button variant="secondary" onClick={handleReset} disabled={isLoading} className="w-full">
-                                    Use a Different Photo
+                                <Button 
+                                    variant="secondary" 
+                                    onClick={handleReset} 
+                                    disabled={status === 'saving'} 
+                                    className="w-full"
+                                >
+                                    {status === 'identifying' ? 'Cancel' : 'Use a Different Photo'}
                                 </Button>
                              </div>
 
